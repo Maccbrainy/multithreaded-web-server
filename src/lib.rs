@@ -48,7 +48,7 @@ impl ThreadPool {
 impl Drop for ThreadPool {
     fn drop(&mut self) {
         drop(self.sender.take());
-        
+
         for worker in self.workers.drain(..) {
             println!("Shutting down worker {}", worker.id);
             worker.thread.join().unwrap();
@@ -65,16 +65,20 @@ impl Worker {
         id:usize, 
         receiver: Arc<Mutex<mpsc::Receiver<Job>>>,
     ) -> Worker{
-        let thread = thread::spawn(move ||{
-            loop {
-                let job = receiver
-                    .lock()
-                    .unwrap()
-                    .recv()
-                    .unwrap();
-
-                println!("Worker {id} got a job; executing.");
-                job();
+        let thread = thread::spawn(move || loop {
+            let message = receiver
+                .lock()
+                .unwrap()
+                .recv();
+            match message {
+                Ok(job) => {
+                    println!("Worker {id} got a job; executing.");
+                    job();
+                }
+                Err(_) => {
+                    println!("Worker {id} disconnected; shutting down.");
+                    break;
+                }
             }
         });
         Worker { id, thread }
